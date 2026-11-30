@@ -23,3 +23,18 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #60a5fa; 
 }
+
+@keyframes radarPulse {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.9;
+  }
+  70% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}

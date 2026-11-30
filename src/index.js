@@ -5,10 +5,14 @@ import App from './App';
 import reportWebVitals from './reportWebVitals';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 
+const googleClientId =
+  process.env.REACT_APP_GOOGLE_CLIENT_ID ||
+  '907605756708-hanjposef1n49bu8bmpct9u9gto574lu.apps.googleusercontent.com';
+
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
   <React.StrictMode>
-    <GoogleOAuthProvider clientId="907605756708-hanjposef1n49bu8bmpct9u9gto574lu.apps.googleusercontent.com">
+    <GoogleOAuthProvider clientId={googleClientId}>
       <App />
     </GoogleOAuthProvider>
   </React.StrictMode>
