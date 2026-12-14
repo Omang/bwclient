@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline } from 'react-leaflet';
-import { GlassCard, Badge, Input, Select, Textarea, Button, cleanWhatsappUrl } from './ui';
+import { GlassCard, Badge, Input, Select, Textarea, Button } from './ui';
 import {
   CATEGORIES,
   GIG_TYPE_LABELS,
@@ -37,7 +37,6 @@ export default function GigBoard({
       ? `${defaultProfile.qualification}${defaultProfile.university ? ` · ${defaultProfile.university}` : ''}`
       : ''
   );
-  const [applicantWhatsapp, setApplicantWhatsapp] = useState(defaultProfile?.whatsappNumber || '');
   const [proposedBudget, setProposedBudget] = useState('');
   const [estimatedTime, setEstimatedTime] = useState('');
   const [pitch, setPitch] = useState('');
@@ -55,7 +54,6 @@ export default function GigBoard({
       applicantProviderId: defaultProfile?._id || '',
       applicantName: applicantName || user.email,
       applicantQualification,
-      applicantWhatsapp,
       proposedBudget: Number(proposedBudget) || selectedGig.budget || 0,
       estimatedTime: estimatedTime || selectedGig.duration,
       pitch,
@@ -70,10 +68,6 @@ export default function GigBoard({
   if (selectedGig) {
     const alreadyApplied = user && selectedGig.applications?.some((a) => String(a.applicantUserId) === String(user.id));
     const isPoster = user && String(selectedGig.posterId) === String(user.id);
-    const posterWa = cleanWhatsappUrl(
-      selectedGig.posterContact,
-      `Hi ${selectedGig.posterName}, I'm reaching out regarding your piece job "${selectedGig.title}" on MotswanaMarket.`
-    );
 
     return (
       <div className="max-w-5xl mx-auto space-y-6">
@@ -151,41 +145,20 @@ export default function GigBoard({
               <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-4 space-y-2">
                 <p className="text-emerald-300 font-bold">✓ Quote Submitted!</p>
                 <p className="text-slate-300 text-sm">Track your application status anytime from your Dashboard.</p>
-                {posterWa && (
-                  <a
-                    href={posterWa}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-block mt-2 bg-[#25D366]/20 text-[#25D366] border border-[#25D366]/40 px-4 py-2 rounded-lg text-xs font-bold"
-                  >
-                    Follow up via WhatsApp
-                  </a>
-                )}
               </div>
             ) : selectedGig.status !== 'open' ? (
               <p className="text-amber-300 text-sm">This piece job is currently {selectedGig.status} and not accepting new quotes.</p>
             ) : (
               <form onSubmit={handleApplySubmit} className="space-y-3.5">
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs text-slate-400 mb-1">Your Name *</label>
-                    <Input
-                      required
-                      value={applicantName}
-                      onChange={(e) => setApplicantName(e.target.value)}
-                      placeholder="Your full name"
-                      className="!py-2 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-slate-400 mb-1">WhatsApp Number</label>
-                    <Input
-                      value={applicantWhatsapp}
-                      onChange={(e) => setApplicantWhatsapp(e.target.value)}
-                      placeholder="2677xxxxxxx"
-                      className="!py-2 text-sm"
-                    />
-                  </div>
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Your Name *</label>
+                  <Input
+                    required
+                    value={applicantName}
+                    onChange={(e) => setApplicantName(e.target.value)}
+                    placeholder="Your full name"
+                    className="!py-2 text-sm"
+                  />
                 </div>
 
                 <div>

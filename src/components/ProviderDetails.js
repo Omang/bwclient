@@ -1,6 +1,6 @@
 import React from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline } from 'react-leaflet';
-import { GlassCard, Badge, Select, Button, calculateAvgRating, formatRate, cleanWhatsappUrl } from './ui';
+import { GlassCard, Badge, Select, Button, calculateAvgRating, formatRate } from './ui';
 import {
   graduateLiveMarker,
   providerCurrentMarker,
@@ -18,6 +18,7 @@ export default function ProviderDetails({
   onRefreshProviderGps,
   user,
   onBack,
+  onEngageProvider,
   reviewText,
   setReviewText,
   reviewRating,
@@ -27,10 +28,6 @@ export default function ProviderDetails({
   if (!provider) return null;
 
   const avg = calculateAvgRating(provider.recommendations);
-  const generalWa = cleanWhatsappUrl(
-    provider.whatsappNumber,
-    `Hi ${provider.name}, I saw your ${provider.category} profile on MotswanaMarket and have a piece job I'd like to discuss.`
-  );
 
   return (
     <div className="max-w-5xl mx-auto space-y-6">
@@ -105,25 +102,15 @@ export default function ProviderDetails({
           )}
 
           <div className="flex flex-wrap gap-3">
-            {generalWa && (
-              <a
-                href={generalWa}
-                target="_blank"
-                rel="noreferrer"
-                className="bg-[#25D366]/20 hover:bg-[#25D366]/30 text-[#25D366] border border-[#25D366]/50 px-5 py-2.5 rounded-lg font-bold text-sm"
+            {onEngageProvider && (
+              <Button
+                primary
+                type="button"
+                onClick={() => onEngageProvider(provider, null)}
+                className="!py-2.5 !px-5 text-sm"
               >
-                💬 Hire / Quote via WhatsApp
-              </a>
-            )}
-            {provider.facebookLink && (
-              <a
-                href={provider.facebookLink}
-                target="_blank"
-                rel="noreferrer"
-                className="bg-[#1877F2]/20 hover:bg-[#1877F2]/30 text-[#1877F2] border border-[#1877F2]/50 px-5 py-2.5 rounded-lg font-bold text-sm"
-              >
-                Facebook / Portfolio
-              </a>
+                🤝 Engage / Hire In-App
+              </Button>
             )}
           </div>
         </div>
@@ -140,10 +127,6 @@ export default function ProviderDetails({
           </div>
           <div className="grid md:grid-cols-2 gap-4">
             {provider.servicePackages.map((pkg, idx) => {
-              const pkgWa = cleanWhatsappUrl(
-                provider.whatsappNumber,
-                `Hi ${provider.name}, I'd like to book your "${pkg.title}" package (P${pkg.price}) from MotswanaMarket.`
-              );
               return (
                 <div key={idx} className="bg-slate-900/60 border border-slate-700 rounded-xl p-4 flex flex-col justify-between">
                   <div>
@@ -154,16 +137,17 @@ export default function ProviderDetails({
                     {pkg.turnaround && <div className="text-xs text-cyan-400 mb-2">⏱ Turnaround: {pkg.turnaround}</div>}
                     {pkg.description && <p className="text-sm text-slate-300 mb-3">{pkg.description}</p>}
                   </div>
-                  {pkgWa && (
-                    <a
-                      href={pkgWa}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-block text-center bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 border border-cyan-500/40 px-4 py-2 rounded-lg text-xs font-bold"
-                    >
-                      Book Package via WhatsApp →
-                    </a>
-                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {onEngageProvider && (
+                      <button
+                        type="button"
+                        onClick={() => onEngageProvider(provider, pkg)}
+                        className="flex-1 text-center bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg text-xs font-bold"
+                      >
+                        🤝 Engage In-App →
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })}

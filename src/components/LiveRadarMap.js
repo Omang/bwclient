@@ -10,7 +10,7 @@ import {
   estimateEtaMinutes,
   formatTimeAgo
 } from '../constants';
-import { Badge, formatRate, cleanWhatsappUrl } from './ui';
+import { Badge, formatRate } from './ui';
 
 function FitBoundsHelper({ providerPosition, graduates, selectedId }) {
   const map = useMap();
@@ -147,10 +147,6 @@ export default function LiveRadarMap({
 
             {/* Available Graduates Active Location Pins */}
             {normalized.map((g) => {
-              const waUrl = cleanWhatsappUrl(
-                g.whatsappNumber,
-                `Hi ${g.name}, I see you are online near me (${g.distanceKm?.toFixed(1)} km away) on MotswanaMarket!`
-              );
               return (
                 <Marker
                   key={g._id}
@@ -191,16 +187,6 @@ export default function LiveRadarMap({
                           >
                             View Profile
                           </button>
-                        )}
-                        {waUrl && (
-                          <a
-                            href={waUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="bg-emerald-600 text-white text-xs font-bold py-1.5 px-2 rounded"
-                          >
-                            WhatsApp
-                          </a>
                         )}
                       </div>
                     </div>

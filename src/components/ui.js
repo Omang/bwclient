@@ -79,11 +79,3 @@ export const formatRate = (rate, rateType) => {
   const suffix = rateType === 'hourly' ? '/hr' : rateType === 'daily' ? '/day' : ' fixed';
   return `P${rate}${suffix}`;
 };
-
-export const cleanWhatsappUrl = (num, prefillText = '') => {
-  if (!num) return null;
-  const digits = String(num).replace(/[^\d]/g, '');
-  if (!digits) return null;
-  const query = prefillText ? `?text=${encodeURIComponent(prefillText)}` : '';
-  return `https://wa.me/${digits}${query}`;
-};

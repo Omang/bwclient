@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { GlassCard, Badge, Button, calculateAvgRating, formatRate, cleanWhatsappUrl } from './ui';
+import { GlassCard, Badge, Button, calculateAvgRating, formatRate } from './ui';
 import {
   TALENT_TYPE_LABELS,
   GIG_TYPE_LABELS,
@@ -21,12 +21,15 @@ export default function Dashboard({
   myProviders,
   myPostedGigs,
   myAppliedGigs,
+  engagementsCount = 0,
   currentPosition,
   onRefreshGps,
   onShareLiveLocation,
   onUpdateGigLocation,
   onNewProfile,
   onNewGig,
+  onOpenEngagements,
+  onEngageApplicant,
   onToggleAvailability,
   onEditProfile,
   onViewProfile,
@@ -48,6 +51,11 @@ export default function Dashboard({
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
+          {onOpenEngagements && (
+            <Button variant="emerald" onClick={onOpenEngagements}>
+              🤝 Engagements & Tracking ({engagementsCount})
+            </Button>
+          )}
           <Button onClick={onNewGig}>+ Post Piece Job</Button>
           <Button primary onClick={onNewProfile}>+ Create Talent Profile</Button>
         </div>
@@ -189,10 +197,6 @@ export default function Dashboard({
           ) : (
             myAppliedGigs.map((gig) => {
               const myApp = gig.applications?.find((a) => String(a.applicantUserId) === String(user.id));
-              const posterWa = cleanWhatsappUrl(
-                gig.posterContact,
-                `Hi ${gig.posterName}, following up on my quote for "${gig.title}" on MotswanaMarket.`
-              );
               return (
                 <GlassCard key={gig._id} className="space-y-3">
                   <div className="flex flex-wrap justify-between items-start gap-3">
@@ -218,16 +222,6 @@ export default function Dashboard({
                   <p className="text-sm text-slate-300 bg-slate-900/50 border border-slate-700 rounded-lg p-3">
                     "{myApp?.pitch}"
                   </p>
-                  {posterWa && (myApp?.status === 'shortlisted' || myApp?.status === 'accepted') && (
-                    <a
-                      href={posterWa}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-block bg-[#25D366]/20 text-[#25D366] border border-[#25D366]/40 px-4 py-2 rounded-lg text-xs font-bold"
-                    >
-                      💬 Message Client on WhatsApp
-                    </a>
-                  )}
                 </GlassCard>
               );
             })
@@ -314,7 +308,6 @@ export default function Dashboard({
                         is_available: prof.is_available,
                         isLiveTracking: prof.isLiveTracking,
                         lastLocationUpdatedAt: prof.lastLocationUpdatedAt,
-                        whatsappNumber: app.applicantWhatsapp || prof.whatsappNumber,
                         hourlyRate: prof.hourlyRate,
                         rateType: prof.rateType,
                         proposedBudget: app.proposedBudget
@@ -364,10 +357,6 @@ export default function Dashboard({
                             )
                           : null;
                       const etaMin = estimateEtaMinutes(distKm);
-                      const waUrl = cleanWhatsappUrl(
-                        app.applicantWhatsapp || prof?.whatsappNumber,
-                        `Hi ${app.applicantName}, regarding your quote on "${gig.title}" on MotswanaMarket.`
-                      );
                       return (
                         <div key={app._id} className="bg-slate-900/60 border border-slate-700 rounded-xl p-4 space-y-2">
                           <div className="flex flex-wrap justify-between items-start gap-2">
@@ -407,15 +396,13 @@ export default function Dashboard({
                                 View Talent Profile
                               </button>
                             )}
-                            {waUrl && (
-                              <a
-                                href={waUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="px-3 py-1 rounded bg-[#25D366]/20 text-[#25D366] border border-[#25D366]/40 text-xs font-bold"
+                            {onEngageApplicant && prof && (
+                              <button
+                                onClick={() => onEngageApplicant(gig, app)}
+                                className="px-3 py-1 rounded bg-blue-600/30 hover:bg-blue-600/50 text-blue-200 border border-blue-500/40 text-xs font-bold"
                               >
-                                WhatsApp
-                              </a>
+                                🤝 Engage & Track In-App
+                              </button>
                             )}
                             {gig.status === 'open' && app.status === 'pending' && (
                               <button

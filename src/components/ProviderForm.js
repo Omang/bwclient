@@ -213,27 +213,6 @@ export default function ProviderForm({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-sm font-medium text-slate-300 mb-1.5">WhatsApp (e.g. 26771234567)</label>
-                  <Input
-                    type="text"
-                    placeholder="2677xxxxxxx"
-                    value={formState.whatsapp}
-                    onChange={(e) => updateField('whatsapp', e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-300 mb-1.5">LinkedIn / Facebook / Portfolio URL</label>
-                  <Input
-                    type="text"
-                    placeholder="https://..."
-                    value={formState.facebook}
-                    onChange={(e) => updateField('facebook', e.target.value)}
-                  />
-                </div>
-              </div>
-
               <div>
                 <label className="block text-sm font-medium text-slate-300 mb-1.5">Profile Photo / Logo</label>
                 <input type="file" accept="image/*" onChange={onImageUpload} className="block w-full text-sm text-slate-400" />

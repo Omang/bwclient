@@ -13,6 +13,9 @@ import GigBoard from './components/GigBoard';
 import PostGigForm from './components/PostGigForm';
 import Dashboard from './components/Dashboard';
 import LiveRadarMap from './components/LiveRadarMap';
+import EngageModal from './components/EngageModal';
+import EngagementWorkspace from './components/EngagementWorkspace';
+import NotificationsPanel from './components/NotificationsPanel';
 
 function AnimatedBackground() {
   return (
@@ -38,8 +41,6 @@ const emptyProviderForm = {
   availabilityMode: 'immediate',
   workPreference: 'hybrid',
   description: '',
-  whatsapp: '',
-  facebook: '',
   avatar: '',
   position: DEFAULT_COORDS,
   capstoneProjects: [],
@@ -52,11 +53,21 @@ function App() {
   const [myProviders, setMyProviders] = useState([]);
   const [myPostedGigs, setMyPostedGigs] = useState([]);
   const [myAppliedGigs, setMyAppliedGigs] = useState([]);
+  const [engagements, setEngagements] = useState([]);
+  const [selectedEngagementId, setSelectedEngagementId] = useState(null);
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [engageModalState, setEngageModalState] = useState({
+    isOpen: false,
+    provider: null,
+    prefillPackage: null,
+    prefillGig: null
+  });
   const [selectedProvider, setSelectedProvider] = useState(null);
   const [selectedGig, setSelectedGig] = useState(null);
 
   // Views: 'home', 'gigs', 'postGig', 'login', 'registerUser', 'forgotPassword', 'resetPassword',
-  //        'registerBusiness', 'editBusiness', 'dashboard', 'providerDetails'
+  //        'registerBusiness', 'editBusiness', 'dashboard', 'providerDetails', 'engagements', 'notifications'
   const [view, setView] = useState('home');
 
   const [user, setUser] = useState(null);
@@ -76,6 +87,7 @@ function App() {
   const [isLocating, setIsLocating] = useState(false);
   const [currentPosition, setCurrentPosition] = useState(null); // [lat, lng]
   const lastLiveSyncRef = useRef(0);
+  const lastEngagementGpsRef = useRef(0);
 
   const [reviewText, setReviewText] = useState('');
   const [reviewRating, setReviewRating] = useState(5);
@@ -106,19 +118,26 @@ function App() {
   const loadUserWorkspace = useCallback(async (activeUser) => {
     if (!activeUser?.id) return;
     try {
-      const [provRes, postedRes, appliedRes] = await Promise.all([
+      const [provRes, postedRes, appliedRes, engRes, notifRes] = await Promise.all([
         fetch(`${API_BASE}/providers/user/${activeUser.id}`),
         fetch(`${API_BASE}/gigs/user/${activeUser.id}`),
-        fetch(`${API_BASE}/gigs/applied/${activeUser.id}`)
+        fetch(`${API_BASE}/gigs/applied/${activeUser.id}`),
+        fetch(`${API_BASE}/engagements/user/${activeUser.id}`),
+        fetch(`${API_BASE}/notifications/user/${activeUser.id}`)
       ]);
-      const [provData, postedData, appliedData] = await Promise.all([
+      const [provData, postedData, appliedData, engData, notifData] = await Promise.all([
         provRes.json(),
         postedRes.json(),
-        appliedRes.json()
+        appliedRes.json(),
+        engRes.json(),
+        notifRes.json()
       ]);
       setMyProviders(Array.isArray(provData) ? provData : []);
       setMyPostedGigs(Array.isArray(postedData) ? postedData : []);
       setMyAppliedGigs(Array.isArray(appliedData) ? appliedData : []);
+      setEngagements(Array.isArray(engData) ? engData : []);
+      setNotifications(Array.isArray(notifData?.notifications) ? notifData.notifications : []);
+      setUnreadCount(Number(notifData?.unreadCount) || 0);
     } catch (err) {
       console.error(err);
     }
@@ -188,6 +207,60 @@ function App() {
 
     return () => navigator.geolocation.clearWatch(watchId);
   }, [myProviders, fetchProviders]);
+
+  // Poll engagements and notifications while logged in
+  useEffect(() => {
+    if (!user?.id) return;
+    const intervalMs = view === 'engagements' ? 8000 : 15000;
+    const timer = setInterval(() => {
+      loadUserWorkspace(user);
+    }, intervalMs);
+    return () => clearInterval(timer);
+  }, [user, view, loadUserWorkspace]);
+
+  // Live worker GPS watcher for active engagements (once_off en_route OR ongoing within working hours)
+  useEffect(() => {
+    if (!user?.id || !navigator.geolocation) return;
+    const trackableWorkerEngagements = engagements.filter(
+      (eng) =>
+        String(eng.workerUserId) === String(user.id) &&
+        eng.workMode !== 'remote' &&
+        (eng.status === 'en_route' ||
+          (eng.status === 'in_progress' &&
+            eng.engagementType === 'ongoing' &&
+            eng.trackingState?.trackingAllowed))
+    );
+    if (trackableWorkerEngagements.length === 0) return;
+
+    const watchId = navigator.geolocation.watchPosition(
+      async (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        setCurrentPosition([lat, lng]);
+
+        const now = Date.now();
+        if (now - lastEngagementGpsRef.current < 10000) return;
+        lastEngagementGpsRef.current = now;
+
+        for (const eng of trackableWorkerEngagements) {
+          try {
+            await fetch(`${API_BASE}/engagements/${eng._id}/location`, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ userId: user.id, lng, lat })
+            });
+          } catch (err) {
+            console.error(err);
+          }
+        }
+        loadUserWorkspace(user);
+      },
+      () => {},
+      { enableHighAccuracy: true, maximumAge: 8000 }
+    );
+
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [user, engagements, loadUserWorkspace]);
 
   const buildProviderQuery = (override = {}, geoCoords = null) => {
     const params = new URLSearchParams();
@@ -342,6 +415,10 @@ function App() {
     setMyProviders([]);
     setMyPostedGigs([]);
     setMyAppliedGigs([]);
+    setEngagements([]);
+    setNotifications([]);
+    setUnreadCount(0);
+    setSelectedEngagementId(null);
     localStorage.removeItem('motswana_user');
     setView('home');
   };
@@ -397,8 +474,6 @@ function App() {
           workPreference: providerForm.workPreference,
           description: providerForm.description,
           avatarUrl: providerForm.avatar,
-          whatsappNumber: providerForm.whatsapp,
-          facebookLink: providerForm.facebook,
           capstoneProjects: providerForm.capstoneProjects,
           servicePackages: providerForm.servicePackages,
           is_available: true,
@@ -436,8 +511,6 @@ function App() {
           availabilityMode: providerForm.availabilityMode,
           workPreference: providerForm.workPreference,
           description: providerForm.description,
-          whatsappNumber: providerForm.whatsapp,
-          facebookLink: providerForm.facebook,
           avatarUrl: providerForm.avatar || selectedProvider.avatarUrl,
           capstoneProjects: providerForm.capstoneProjects,
           servicePackages: providerForm.servicePackages,
@@ -556,8 +629,6 @@ function App() {
       availabilityMode: p.availabilityMode || 'immediate',
       workPreference: p.workPreference || 'hybrid',
       description: p.description || '',
-      whatsapp: p.whatsappNumber || '',
-      facebook: p.facebookLink || '',
       avatar: p.avatarUrl || '',
       position:
         p.location?.coordinates?.length === 2
@@ -708,6 +779,242 @@ function App() {
     (g) => g.status === 'open' && !g.applications?.some((a) => a.status === 'accepted')
   ).length;
 
+  // Engagement & Notification handlers
+  const refreshEngagementLists = async (updatedEngagement = null) => {
+    if (updatedEngagement?._id) {
+      setEngagements((prev) => {
+        const exists = prev.some((e) => e._id === updatedEngagement._id);
+        return exists
+          ? prev.map((e) => (e._id === updatedEngagement._id ? updatedEngagement : e))
+          : [updatedEngagement, ...prev];
+      });
+    }
+    if (user) await loadUserWorkspace(user);
+  };
+
+  const openEngageModal = (provider, prefillPackage = null, prefillGig = null) => {
+    if (!user) return setView('login');
+    setEngageModalState({
+      isOpen: true,
+      provider,
+      prefillPackage,
+      prefillGig
+    });
+  };
+
+  const handleEngageApplicant = (gig, app) => {
+    const prof = typeof app.applicantProviderId === 'object' ? app.applicantProviderId : null;
+    if (!prof) return alert('Applicant does not have a talent profile linked.');
+    openEngageModal(prof, null, gig);
+  };
+
+  const handleCreateEngagement = async (payload) => {
+    try {
+      const res = await fetch(`${API_BASE}/engagements`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setEngageModalState({ isOpen: false, provider: null, prefillPackage: null, prefillGig: null });
+        setSelectedEngagementId(data._id);
+        await refreshEngagementLists(data);
+        setView('engagements');
+      } else {
+        alert(data.message || 'Could not initiate engagement.');
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleSendEngagementMessage = async (engagementId, text) => {
+    if (!user) return;
+    try {
+      const res = await fetch(`${API_BASE}/engagements/${engagementId}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          senderUserId: user.id,
+          senderName: user.email?.split('@')[0] || 'User',
+          text
+        })
+      });
+      const data = await res.json();
+      if (res.ok) await refreshEngagementLists(data);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleAgreeEngagementTerms = async (engagementId) => {
+    if (!user) return;
+    try {
+      const res = await fetch(`${API_BASE}/engagements/${engagementId}/agreement`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: user.id, action: 'agree' })
+      });
+      const data = await res.json();
+      if (res.ok) await refreshEngagementLists(data);
+      else alert(data.message || 'Could not confirm agreement.');
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleUpdateEngagementTerms = async (engagementId, termsPayload) => {
+    if (!user) return;
+    try {
+      const res = await fetch(`${API_BASE}/engagements/${engagementId}/agreement`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: user.id, action: 'update_terms', ...termsPayload })
+      });
+      const data = await res.json();
+      if (res.ok) await refreshEngagementLists(data);
+      else alert(data.message || 'Could not update terms.');
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleStartEngagementJob = async (engagementId) => {
+    if (!user) return;
+    const startWithCoords = async (coords) => {
+      try {
+        const res = await fetch(`${API_BASE}/engagements/${engagementId}/start`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: user.id,
+            lng: coords?.[1],
+            lat: coords?.[0]
+          })
+        });
+        const data = await res.json();
+        if (res.ok) await refreshEngagementLists(data);
+        else alert(data.message || 'Could not start job.');
+      } catch (err) {
+        console.error(err);
+      }
+    };
+
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const coords = [pos.coords.latitude, pos.coords.longitude];
+          setCurrentPosition(coords);
+          startWithCoords(coords);
+        },
+        () => startWithCoords(currentPosition)
+      );
+    } else {
+      startWithCoords(currentPosition);
+    }
+  };
+
+  const handleUpdateEngagementWorkerLocation = async (engagementId) => {
+    if (!user) return;
+    if (!navigator.geolocation) return alert('Geolocation is not supported by your browser.');
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        setCurrentPosition([lat, lng]);
+        try {
+          const res = await fetch(`${API_BASE}/engagements/${engagementId}/location`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userId: user.id, lng, lat })
+          });
+          const data = await res.json();
+          if (res.ok) await refreshEngagementLists(data);
+          else alert(data.message || 'Could not update GPS location.');
+        } catch (err) {
+          console.error(err);
+        }
+      },
+      () => alert('Please allow browser location access to broadcast your live location.')
+    );
+  };
+
+  const handleMarkEngagementArrived = async (engagementId) => {
+    if (!user) return;
+    try {
+      const res = await fetch(`${API_BASE}/engagements/${engagementId}/arrive`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: user.id })
+      });
+      const data = await res.json();
+      if (res.ok) await refreshEngagementLists(data);
+      else alert(data.message || 'Could not confirm arrival.');
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleSubmitEngagementFeedback = async (engagementId, feedbackPayload) => {
+    if (!user) return;
+    try {
+      const res = await fetch(`${API_BASE}/engagements/${engagementId}/feedback`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: user.id,
+          authorName: user.email?.split('@')[0] || 'User',
+          ...feedbackPayload
+        })
+      });
+      const data = await res.json();
+      if (res.ok) await refreshEngagementLists(data);
+      else alert(data.message || 'Could not save daily feedback.');
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleUpdateEngagementStatus = async (engagementId, status) => {
+    if (!user) return;
+    try {
+      const res = await fetch(`${API_BASE}/engagements/${engagementId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: user.id, status })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        await refreshEngagementLists(data);
+        await fetchProviders();
+      } else {
+        alert(data.message || 'Could not update status.');
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleMarkNotificationRead = async (notifId) => {
+    try {
+      await fetch(`${API_BASE}/notifications/${notifId}/read`, { method: 'PATCH' });
+      if (user) await loadUserWorkspace(user);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleMarkAllNotificationsRead = async () => {
+    if (!user) return;
+    try {
+      await fetch(`${API_BASE}/notifications/user/${user.id}/read-all`, { method: 'PATCH' });
+      await loadUserWorkspace(user);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
   return (
     <div className="min-h-screen text-slate-200 font-sans selection:bg-blue-500/30 pb-20">
       <AnimatedBackground />
@@ -792,6 +1099,33 @@ function App() {
                   </button>
                 );
               })()}
+              <button
+                className={`px-3 py-1.5 rounded-lg font-medium transition-all ${
+                  view === 'engagements' ? 'bg-slate-800 text-cyan-300' : 'text-cyan-300 hover:text-white'
+                }`}
+                onClick={() => {
+                  loadUserWorkspace(user);
+                  setView('engagements');
+                }}
+              >
+                🤝 Engagements ({engagements.length})
+              </button>
+              <button
+                className={`px-3 py-1.5 rounded-lg font-medium transition-all relative ${
+                  view === 'notifications' ? 'bg-slate-800 text-cyan-300' : 'text-slate-300 hover:text-white'
+                }`}
+                onClick={() => {
+                  loadUserWorkspace(user);
+                  setView('notifications');
+                }}
+              >
+                🔔 Alerts
+                {unreadCount > 0 && (
+                  <span className="ml-1.5 inline-flex items-center justify-center px-1.5 py-0.5 text-[10px] font-black rounded-full bg-rose-500 text-white">
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
               <button className="text-cyan-400 hover:text-cyan-300 font-semibold px-2" onClick={openDashboard}>
                 My Workspace
               </button>
@@ -1012,6 +1346,7 @@ function App() {
             onRefreshProviderGps={() => refreshCurrentPosition(false)}
             user={user}
             onBack={() => setView('home')}
+            onEngageProvider={openEngageModal}
             reviewText={reviewText}
             setReviewText={setReviewText}
             reviewRating={reviewRating}
@@ -1026,6 +1361,7 @@ function App() {
             myProviders={myProviders}
             myPostedGigs={myPostedGigs}
             myAppliedGigs={myAppliedGigs}
+            engagementsCount={engagements.length}
             currentPosition={currentPosition}
             onRefreshGps={() => refreshCurrentPosition(false)}
             onShareLiveLocation={shareLiveLocation}
@@ -1035,11 +1371,49 @@ function App() {
               setView('registerBusiness');
             }}
             onNewGig={() => setView('postGig')}
+            onOpenEngagements={() => {
+              loadUserWorkspace(user);
+              setView('engagements');
+            }}
+            onEngageApplicant={handleEngageApplicant}
             onToggleAvailability={toggleAvailability}
             onEditProfile={openEditBusiness}
             onViewProfile={viewProviderDetails}
             onUpdateApplicationStatus={handleUpdateApplicationStatus}
             onUpdateGigStatus={handleUpdateGigStatus}
+          />
+        )}
+
+        {view === 'engagements' && user && (
+          <EngagementWorkspace
+            user={user}
+            engagements={engagements}
+            selectedEngagementId={selectedEngagementId}
+            setSelectedEngagementId={setSelectedEngagementId}
+            onRefreshEngagements={() => loadUserWorkspace(user)}
+            onSendMessage={handleSendEngagementMessage}
+            onAgreeTerms={handleAgreeEngagementTerms}
+            onUpdateTerms={handleUpdateEngagementTerms}
+            onStartJob={handleStartEngagementJob}
+            onUpdateWorkerLocation={handleUpdateEngagementWorkerLocation}
+            onMarkArrived={handleMarkEngagementArrived}
+            onSubmitFeedback={handleSubmitEngagementFeedback}
+            onUpdateStatus={handleUpdateEngagementStatus}
+            currentPosition={currentPosition}
+          />
+        )}
+
+        {view === 'notifications' && user && (
+          <NotificationsPanel
+            notifications={notifications}
+            unreadCount={unreadCount}
+            onMarkRead={handleMarkNotificationRead}
+            onMarkAllRead={handleMarkAllNotificationsRead}
+            onOpenEngagement={(engagementId) => {
+              setSelectedEngagementId(engagementId);
+              loadUserWorkspace(user);
+              setView('engagements');
+            }}
           />
         )}
 
@@ -1162,6 +1536,22 @@ function App() {
           </div>
         )}
       </div>
+
+      {engageModalState.isOpen && engageModalState.provider && (
+        <EngageModal
+          key={`${engageModalState.provider._id}-${engageModalState.prefillPackage?.title || ''}-${engageModalState.prefillGig?._id || ''}`}
+          isOpen={engageModalState.isOpen}
+          onClose={() =>
+            setEngageModalState({ isOpen: false, provider: null, prefillPackage: null, prefillGig: null })
+          }
+          onSubmit={handleCreateEngagement}
+          user={user}
+          provider={engageModalState.provider}
+          prefillPackage={engageModalState.prefillPackage}
+          prefillGig={engageModalState.prefillGig}
+          currentPosition={currentPosition}
+        />
+      )}
     </div>
   );
 }

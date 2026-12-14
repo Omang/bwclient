@@ -25,7 +25,6 @@ export default function PostGigForm({ user, currentPosition, onSubmit, onCancel 
   const [skillsRequired, setSkillsRequired] = useState('');
   const [description, setDescription] = useState('');
   const [posterName, setPosterName] = useState(user?.email?.split('@')[0] || '');
-  const [posterContact, setPosterContact] = useState('');
   const [isTryBeforeHire, setIsTryBeforeHire] = useState(false);
   const [position, setPosition] = useState(currentPosition || DEFAULT_COORDS);
 
@@ -61,7 +60,6 @@ export default function PostGigForm({ user, currentPosition, onSubmit, onCancel 
       posterId: user.id,
       posterEmail: user.email,
       posterName,
-      posterContact,
       title,
       category,
       gigType,
@@ -226,15 +224,9 @@ export default function PostGigForm({ user, currentPosition, onSubmit, onCancel 
           </div>
 
           <div className="space-y-4 flex flex-col">
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-sm text-slate-300 mb-1">Your Name / Company *</label>
-                <Input required value={posterName} onChange={(e) => setPosterName(e.target.value)} />
-              </div>
-              <div>
-                <label className="block text-sm text-slate-300 mb-1">WhatsApp Contact</label>
-                <Input placeholder="2677xxxxxxx" value={posterContact} onChange={(e) => setPosterContact(e.target.value)} />
-              </div>
+            <div>
+              <label className="block text-sm text-slate-300 mb-1">Your Name / Company *</label>
+              <Input required value={posterName} onChange={(e) => setPosterName(e.target.value)} />
             </div>
 
             <div>
