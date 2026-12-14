@@ -13,6 +13,9 @@ function GigLocationPicker({ position, setPosition }) {
 }
 
 export default function PostGigForm({ user, currentPosition, onSubmit, onCancel }) {
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const defaultDeadlineStr = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('');
   const [gigType, setGigType] = useState('piece_job');
@@ -20,6 +23,7 @@ export default function PostGigForm({ user, currentPosition, onSubmit, onCancel 
   const [budget, setBudget] = useState('');
   const [budgetType, setBudgetType] = useState('fixed');
   const [duration, setDuration] = useState('1-3 Days');
+  const [expiresAt, setExpiresAt] = useState(defaultDeadlineStr);
   const [workMode, setWorkMode] = useState('onsite');
   const [locationName, setLocationName] = useState('Gaborone');
   const [skillsRequired, setSkillsRequired] = useState('');
@@ -67,6 +71,7 @@ export default function PostGigForm({ user, currentPosition, onSubmit, onCancel 
       budget: Number(budget) || 0,
       budgetType,
       duration,
+      expiresAt,
       workMode,
       locationName,
       skillsRequired,
@@ -169,7 +174,7 @@ export default function PostGigForm({ user, currentPosition, onSubmit, onCancel 
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-3 gap-3">
               <div>
                 <label className="block text-sm text-slate-300 mb-1">Work Mode</label>
                 <Select value={workMode} onChange={(e) => setWorkMode(e.target.value)}>
@@ -187,6 +192,16 @@ export default function PostGigForm({ user, currentPosition, onSubmit, onCancel 
                   <option value="engineer">Engineer</option>
                   <option value="builder">Builder / Tradesperson</option>
                 </Select>
+              </div>
+              <div>
+                <label className="block text-sm text-slate-300 mb-1">Deadline / Expiry Date *</label>
+                <Input
+                  type="date"
+                  required
+                  min={todayStr}
+                  value={expiresAt}
+                  onChange={(e) => setExpiresAt(e.target.value)}
+                />
               </div>
             </div>
 

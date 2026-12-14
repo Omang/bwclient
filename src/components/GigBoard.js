@@ -83,13 +83,15 @@ export default function GigBoard({
                 <Badge color="blue">{selectedGig.category}</Badge>
                 <Badge color="slate">{WORK_MODE_LABELS[selectedGig.workMode] || 'On-Site'}</Badge>
                 {selectedGig.isTryBeforeHire && <Badge color="purple">★ Try-Before-You-Hire</Badge>}
+                {selectedGig.isRedFlagged && <Badge color="rose">🚩 Red Flag · Engaged Only</Badge>}
                 <Badge color={selectedGig.status === 'open' ? 'emerald' : 'amber'}>
-                  {selectedGig.status.toUpperCase()}
+                  {selectedGig.status.replace('_', ' ').toUpperCase()}
                 </Badge>
               </div>
               <h1 className="text-2xl md:text-3xl font-black text-white">{selectedGig.title}</h1>
               <p className="text-sm text-slate-400">
                 Posted by <span className="text-white font-semibold">{selectedGig.posterName}</span> · 📍 {selectedGig.locationName || 'Botswana'} · ⏱ {selectedGig.duration}
+                {selectedGig.expiresAt && ` · ⏳ Deadline: ${new Date(selectedGig.expiresAt).toLocaleDateString()}`}
               </p>
             </div>
 
@@ -284,8 +286,14 @@ export default function GigBoard({
     );
   }
 
+  const nowTs = Date.now();
   const openGigs = gigs.filter(
-    (g) => g.status === 'open' && !g.applications?.some((a) => a.status === 'accepted')
+    (g) =>
+      g.status === 'open' &&
+      !g.isRedFlagged &&
+      !g.isArchived &&
+      !g.applications?.some((a) => a.status === 'accepted') &&
+      (!g.expiresAt || new Date(g.expiresAt).getTime() > nowTs)
   );
 
   return (
@@ -377,7 +385,10 @@ export default function GigBoard({
               )}
 
               <div className="mt-auto pt-3 border-t border-slate-700/50 flex justify-between items-center text-xs text-slate-400">
-                <span>📍 {g.workMode === 'remote' ? 'Remote' : g.locationName || 'Botswana'} · {g.duration}</span>
+                <span>
+                  📍 {g.workMode === 'remote' ? 'Remote' : g.locationName || 'Botswana'} · {g.duration}
+                  {g.expiresAt && ` · ⏳ ${new Date(g.expiresAt).toLocaleDateString()}`}
+                </span>
                 <span className="text-cyan-300 font-semibold">{g.applications?.length || 0} quotes</span>
               </div>
             </GlassCard>

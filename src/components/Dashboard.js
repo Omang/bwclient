@@ -34,12 +34,25 @@ export default function Dashboard({
   onEditProfile,
   onViewProfile,
   onUpdateApplicationStatus,
-  onUpdateGigStatus
+  onUpdateGigStatus,
+  onExtendGigDeadline
 }) {
   const [tab, setTab] = useState(
     user?.role === 'client' && myProviders.length === 0 ? 'postedGigs' : 'profiles'
   );
+  const [postedFolder, setPostedFolder] = useState('active'); // 'active' | 'archive'
+  const [extendDates, setExtendDates] = useState({});
   const [openMapGigId, setOpenMapGigId] = useState(null);
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const defaultExtendStr = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+  const isGigArchived = (gig) =>
+    Boolean(gig.isArchived) || ['expired_archived', 'done', 'completed', 'closed'].includes(gig.status);
+
+  const activePostedGigs = myPostedGigs.filter((g) => !isGigArchived(g));
+  const archivedPostedGigs = myPostedGigs.filter((g) => isGigArchived(g));
+  const visiblePostedGigs = postedFolder === 'archive' ? archivedPostedGigs : activePostedGigs;
 
   return (
     <div className="max-w-5xl mx-auto space-y-6">
@@ -206,10 +219,14 @@ export default function Dashboard({
                         <Badge color={appStatusColor(myApp?.status)}>
                           Quote Status: {(myApp?.status || 'pending').toUpperCase()}
                         </Badge>
+                        {(gig.isRedFlagged || gig.status === 'engaged_removed') && (
+                          <Badge color="rose">🚩 Removed from Public · Engaged Team Only (Until Done)</Badge>
+                        )}
                       </div>
                       <h3 className="text-xl font-bold text-white">{gig.title}</h3>
                       <p className="text-xs text-slate-400">
-                        Poster: {gig.posterName} · 📍 {gig.locationName} · Job Status: {gig.status}
+                        Poster: {gig.posterName} · 📍 {gig.locationName} · Job Status: {gig.status.replace('_', ' ')}
+                        {gig.expiresAt && ` · ⏳ Deadline: ${new Date(gig.expiresAt).toLocaleDateString()}`}
                       </p>
                     </div>
                     <div className="text-right">
@@ -237,55 +254,148 @@ export default function Dashboard({
               <Button primary onClick={onNewGig}>Post a Piece Job</Button>
             </GlassCard>
           ) : (
-            myPostedGigs.map((gig) => (
-              <GlassCard key={gig._id} className="space-y-4">
-                <div className="flex flex-col md:flex-row justify-between items-start gap-4">
-                  <div>
-                    <div className="flex flex-wrap gap-2 mb-1.5">
-                      <Badge color="cyan">{GIG_TYPE_LABELS[gig.gigType] || 'Piece Job'}</Badge>
-                      <Badge color={gig.status === 'open' ? 'emerald' : gig.status === 'completed' ? 'blue' : 'amber'}>
-                        {gig.status.toUpperCase()}
-                      </Badge>
-                    </div>
-                    <h3 className="text-xl font-bold text-white">{gig.title}</h3>
-                    <p className="text-xs text-slate-400">
-                      {gig.category} · Budget: {gig.budget > 0 ? `P${gig.budget}` : 'Negotiable'} · {gig.applications?.length || 0} Quotes
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      onClick={() => setOpenMapGigId(openMapGigId === gig._id ? null : gig._id)}
-                      className="px-3 py-1.5 rounded-lg bg-blue-600/25 hover:bg-blue-600/40 text-blue-200 border border-blue-500/40 text-xs font-bold"
-                    >
-                      {openMapGigId === gig._id ? 'Hide Live Map' : '📍 Live Map: Me vs Graduates'}
-                    </button>
-                    {gig.status === 'open' && (
-                      <button
-                        onClick={() => onUpdateGigStatus(gig._id, 'filled')}
-                        className="px-3 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 border border-cyan-500/40 text-xs font-bold"
-                      >
-                        ✓ Mark Filled
-                      </button>
-                    )}
-                    {gig.status !== 'completed' && (
-                      <button
-                        onClick={() => onUpdateGigStatus(gig._id, 'completed')}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-xs font-bold"
-                      >
-                        ✓ Mark Done / Completed
-                      </button>
-                    )}
-                    {gig.status === 'open' && (
-                      <button
-                        onClick={() => onUpdateGigStatus(gig._id, 'closed')}
-                        className="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-bold"
-                      >
-                        Close Job
-                      </button>
-                    )}
-                  </div>
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/60 border border-slate-800 rounded-xl p-3">
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPostedFolder('active')}
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                      postedFolder === 'active'
+                        ? 'bg-cyan-500/20 text-cyan-200 border-cyan-500/50'
+                        : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'
+                    }`}
+                  >
+                    Active & Engaged ({activePostedGigs.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPostedFolder('archive')}
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                      postedFolder === 'archive'
+                        ? 'bg-amber-500/20 text-amber-200 border-amber-500/50'
+                        : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'
+                    }`}
+                  >
+                    📦 Archive Folder ({archivedPostedGigs.length})
+                  </button>
                 </div>
+                <span className="text-xs text-slate-400">
+                  {postedFolder === 'archive'
+                    ? 'Expired deadlines & Done jobs. Extend a deadline to re-publish or leave it in your archive.'
+                    : 'Red-flagged posts are hidden from the public and visible only to engaged talent until marked Done.'}
+                </span>
+              </div>
+
+              {visiblePostedGigs.length === 0 ? (
+                <GlassCard className="text-center py-10">
+                  <p className="text-slate-400 text-sm">
+                    {postedFolder === 'archive'
+                      ? 'Your Archive Folder is empty. Expired deadlines and closed/done jobs will appear here.'
+                      : 'No active or engaged piece jobs right now.'}
+                  </p>
+                </GlassCard>
+              ) : (
+                visiblePostedGigs.map((gig) => {
+                  const chosenExtendDate =
+                    extendDates[gig._id] ||
+                    (gig.expiresAt && new Date(gig.expiresAt) > new Date()
+                      ? new Date(gig.expiresAt).toISOString().slice(0, 10)
+                      : defaultExtendStr);
+                  const isFinished = ['done', 'completed'].includes(gig.status);
+                  const isExpired = gig.status === 'expired_archived';
+                  const isRedFlagged = Boolean(gig.isRedFlagged || gig.status === 'engaged_removed');
+
+                  return (
+                    <GlassCard key={gig._id} className="space-y-4">
+                      <div className="flex flex-col md:flex-row justify-between items-start gap-4">
+                        <div>
+                          <div className="flex flex-wrap gap-2 mb-1.5">
+                            <Badge color="cyan">{GIG_TYPE_LABELS[gig.gigType] || 'Piece Job'}</Badge>
+                            {isRedFlagged && (
+                              <Badge color="rose">🚩 RED FLAG · REMOVED FROM PUBLIC (Engaged Only)</Badge>
+                            )}
+                            {isExpired && <Badge color="amber">📦 EXPIRED & ARCHIVED</Badge>}
+                            {gig.status === 'done' && <Badge color="blue">✓ DONE & ARCHIVED</Badge>}
+                            {!isRedFlagged && !isExpired && gig.status !== 'done' && (
+                              <Badge color={gig.status === 'open' ? 'emerald' : gig.status === 'completed' ? 'blue' : 'amber'}>
+                                {gig.status.replace('_', ' ').toUpperCase()}
+                              </Badge>
+                            )}
+                          </div>
+                          <h3 className="text-xl font-bold text-white">{gig.title}</h3>
+                          <p className="text-xs text-slate-400">
+                            {gig.category} · Budget: {gig.budget > 0 ? `P${gig.budget}` : 'Negotiable'} · {gig.applications?.length || 0} Quotes
+                            {gig.expiresAt && ` · ⏳ Deadline: ${new Date(gig.expiresAt).toLocaleDateString()}`}
+                          </p>
+                          {isRedFlagged && (
+                            <p className="text-xs text-rose-300 mt-1">
+                              Removed from public board because talent has been engaged. Visible only to engaged team until you close & label as Done.
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            onClick={() => setOpenMapGigId(openMapGigId === gig._id ? null : gig._id)}
+                            className="px-3 py-1.5 rounded-lg bg-blue-600/25 hover:bg-blue-600/40 text-blue-200 border border-blue-500/40 text-xs font-bold"
+                          >
+                            {openMapGigId === gig._id ? 'Hide Live Map' : '📍 Live Map: Me vs Graduates'}
+                          </button>
+                          {gig.status === 'open' && (
+                            <button
+                              onClick={() => onUpdateGigStatus(gig._id, 'filled')}
+                              className="px-3 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 border border-cyan-500/40 text-xs font-bold"
+                            >
+                              ✓ Mark Filled
+                            </button>
+                          )}
+                          {!isFinished && (
+                            <button
+                              onClick={() => onUpdateGigStatus(gig._id, 'done')}
+                              className="px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-xs font-bold"
+                            >
+                              ✓ Close & Label as Done
+                            </button>
+                          )}
+                          {gig.status === 'open' && (
+                            <button
+                              onClick={() => onUpdateGigStatus(gig._id, 'closed')}
+                              className="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-bold"
+                            >
+                              Archive / Close
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {!isFinished && onExtendGigDeadline && (
+                        <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/60 border border-slate-700/70 rounded-xl px-3.5 py-2.5">
+                          <div className="text-xs text-slate-300">
+                            {isExpired
+                              ? '⌛ Deadline reached — archived here. Extend the deadline to re-publish, or leave it in your archive folder:'
+                              : '📅 Need more time? Extend the deadline / expiry date:'}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <input
+                              type="date"
+                              min={todayStr}
+                              value={chosenExtendDate}
+                              onChange={(e) =>
+                                setExtendDates((prev) => ({ ...prev, [gig._id]: e.target.value }))
+                              }
+                              className="bg-slate-950 border border-slate-700 text-white rounded-lg px-2.5 py-1 text-xs"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => onExtendGigDeadline(gig._id, chosenExtendDate)}
+                              className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 text-xs font-bold"
+                            >
+                              {isExpired ? '📅 Extend & Re-Publish' : '📅 Extend Deadline'}
+                            </button>
+                          </div>
+                        </div>
+                      )}
 
                 {openMapGigId === gig._id && (() => {
                   const providerCoords =
@@ -435,7 +545,10 @@ export default function Dashboard({
                   )}
                 </div>
               </GlassCard>
-            ))
+                  );
+                })
+              )}
+            </>
           )}
         </div>
       )}

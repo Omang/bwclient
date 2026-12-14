@@ -682,8 +682,14 @@ function App() {
 
   const handleSelectGig = async (id) => {
     try {
-      const res = await fetch(`${API_BASE}/gigs/${id}`);
+      const qs = user?.id ? `?viewerId=${encodeURIComponent(user.id)}` : '';
+      const res = await fetch(`${API_BASE}/gigs/${id}${qs}`);
       const data = await res.json();
+      if (!res.ok) {
+        alert(data.message || 'This piece job is no longer publicly available.');
+        await fetchGigs();
+        return;
+      }
       setSelectedGig(data);
       setView('gigs');
     } catch (err) {
@@ -775,8 +781,34 @@ function App() {
     }
   };
 
+  const handleExtendGigDeadline = async (gigId, expiresAt) => {
+    if (!user) return;
+    try {
+      const res = await fetch(`${API_BASE}/gigs/${gigId}/extend`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: user.id, expiresAt })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        await loadUserWorkspace(user);
+        await fetchGigs();
+        alert('Deadline updated!');
+      } else {
+        alert(data.message || 'Could not extend deadline.');
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
   const openGigsCount = gigs.filter(
-    (g) => g.status === 'open' && !g.applications?.some((a) => a.status === 'accepted')
+    (g) =>
+      g.status === 'open' &&
+      !g.isRedFlagged &&
+      !g.isArchived &&
+      !g.applications?.some((a) => a.status === 'accepted') &&
+      (!g.expiresAt || new Date(g.expiresAt).getTime() > Date.now())
   ).length;
 
   // Engagement & Notification handlers
@@ -820,6 +852,7 @@ function App() {
         setEngageModalState({ isOpen: false, provider: null, prefillPackage: null, prefillGig: null });
         setSelectedEngagementId(data._id);
         await refreshEngagementLists(data);
+        await fetchGigs();
         setView('engagements');
       } else {
         alert(data.message || 'Could not initiate engagement.');
@@ -1381,6 +1414,7 @@ function App() {
             onViewProfile={viewProviderDetails}
             onUpdateApplicationStatus={handleUpdateApplicationStatus}
             onUpdateGigStatus={handleUpdateGigStatus}
+            onExtendGigDeadline={handleExtendGigDeadline}
           />
         )}
 
